@@ -1,0 +1,71 @@
+name: Bug Report
+description: Report a bug, runtime crash, misconfiguration, or security issue in Djitsotsu
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: dropdown
+    id: service
+    attributes:
+      label: Affected Service / Component
+      options:
+        - gateway (API Gateway / BFF)
+        - auth (Auth Service)
+        - room-service (Core / Room Service)
+        - chat-service (Chat Service)
+        - presence-service
+        - voice-signaling-service
+        - media-server / SFU
+        - message-broker
+        - djitsotsu-web (Frontend)
+        - contracts (Protobuf)
+        - docker / Infrastructure
+        - CI / Tooling
+    validations:
+      required: true
+
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options:
+        - Critical (security, data loss, or complete service outage)
+        - High (major feature broken)
+        - Medium (partial issue or degraded UX)
+        - Low (minor polish or tech debt)
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Bug Description
+      description: A clear and concise description of what the bug is.
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Exact steps to reproduce the behavior.
+      placeholder: |
+        1. Start Docker stack and services
+        2. Send request to '...'
+        3. Observe error
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What you expected to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Error Output / Environment
+      description: Paste relevant stack traces, console output, OS, Node/Yarn versions (redact any secrets!).
+      render: shell

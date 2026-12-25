@@ -1,0 +1,53 @@
+name: Feature Request
+description: Propose a new feature, microservice capability, or architectural improvement
+title: "[Feat]: "
+labels: ["enhancement"]
+body:
+  - type: dropdown
+    id: service
+    attributes:
+      label: Target Service / Component
+      options:
+        - gateway (API Gateway / BFF)
+        - auth (Auth Service)
+        - room-service (Core / Room Service)
+        - chat-service (Chat Service)
+        - presence-service
+        - voice-signaling-service
+        - media-server / SFU
+        - message-broker
+        - djitsotsu-web (Frontend)
+        - contracts (Protobuf)
+        - docker / Infrastructure
+        - Cross-Service / Architecture
+    validations:
+      required: true
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement / Motivation
+      description: What problem does this solve, or which milestone in docs/STATUS.md does it advance?
+    validations:
+      required: true
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe the API/gRPC/WebSocket/event contract, schema changes, or UI design.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Clear checklist of what "done" looks like.
+      placeholder: |
+        - [ ] Contract updated in `contracts/`
+        - [ ] Service implementation & validation added
+        - [ ] Unit/integration tests added
+        - [ ] `docs/STATUS.md` updated
+    validations:
+      required: true

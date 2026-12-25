@@ -1,0 +1,141 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - dev
+      - main
+  push:
+    branches:
+      - dev
+      - main
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  contracts:
+    name: Contracts (Protobuf Codegen)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+          cache-dependency-path: contracts/yarn.lock
+
+      - name: Install protoc
+        uses: arduino/setup-protoc@v3
+        with:
+          version: '25.x'
+          repo-token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Install contract dependencies
+        working-directory: ./contracts
+        run: yarn install --frozen-lockfile
+
+      - name: Generate TypeScript gRPC contracts
+        working-directory: ./contracts
+        run: yarn generate
+
+      - name: Upload generated contracts artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: generated-contracts
+          path: contracts/auth/auth.generated.ts
+          retention-days: 1
+
+  backend:
+    name: Backend (${{ matrix.service }})
+    needs: contracts
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: gateway
+            has_prisma: false
+          - service: auth
+            has_prisma: true
+          - service: chat-service
+            has_prisma: false
+          - service: room-service
+            has_prisma: true
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download generated contracts
+        uses: actions/download-artifact@v4
+        with:
+          name: generated-contracts
+          path: contracts/auth
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+          cache-dependency-path: ${{ matrix.service }}/yarn.lock
+
+      - name: Install dependencies
+        working-directory: ./${{ matrix.service }}
+        run: yarn install --frozen-lockfile
+
+      - name: Generate Prisma client
+        if: matrix.has_prisma
+        working-directory: ./${{ matrix.service }}
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/ci_placeholder
+        run: npx prisma generate
+
+      - name: Lint (read-only)
+        working-directory: ./${{ matrix.service }}
+        run: npx eslint "{src,apps,libs,test}/**/*.ts"
+
+      - name: Type-check
+        working-directory: ./${{ matrix.service }}
+        run: npx tsc --noEmit
+
+      - name: Build
+        working-directory: ./${{ matrix.service }}
+        run: yarn build
+
+      - name: Unit tests
+        working-directory: ./${{ matrix.service }}
+        run: yarn test --passWithNoTests
+
+  web:
+    name: Frontend (djitsotsu-web)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'yarn'
+          cache-dependency-path: djitsotsu-web/yarn.lock
+
+      - name: Install dependencies
+        working-directory: ./djitsotsu-web
+        run: yarn install --frozen-lockfile
+
+      - name: Lint
+        working-directory: ./djitsotsu-web
+        run: yarn lint
+
+      - name: Type-check
+        working-directory: ./djitsotsu-web
+        run: npx tsc -b --noEmit
+
+      - name: Build
+        working-directory: ./djitsotsu-web
+        run: yarn build
