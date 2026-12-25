@@ -1,7 +1,7 @@
 # Djitsotsu Project Status & Audit Tracker
 
 > **Last Audited:** 2026-12-25  
-> **Baseline Commit:** `e279d3f2` (`dev` / `neyjeck`) + uncommitted local WIP in `room-service/`  
+> **Baseline Commit:** `e279d3f2` (`dev` / `neyjeck`) + `room-service/` WIP isolated on branch `feat/room-service-grpc` (`a4b970a1`)  
 > **Purpose:** Single source of truth for implementation progress, known bugs, technical debt, and upcoming milestones.
 
 ---
@@ -11,7 +11,7 @@
 Development paused mid-implementation on **`room-service/`** (the Core / Room gRPC microservice):
 
 1. **Last Committed Milestone (`e279d3f2`):** Scaffolded `room-service/` with NestJS + Prisma and added `contracts/proto/core/core.proto` defining `CoreService` (`CreateServer`, `CheckPermission`).
-2. **Uncommitted Local WIP (preserved in working tree):**
+2. **Isolated WIP Branch (`feat/room-service-grpc`, commit `a4b970a1` off `dev`):**
    - Migrating `room-service` Prisma 7 setup to `@prisma/adapter-pg` + `pg` and removing the custom `../generated/prisma` output path.
    - Removing accidental `room-service/package-lock.json` in favor of `yarn.lock`.
    - Updating `protoPath` in `room-service/src/main.ts` to resolve via `process.cwd()`.
