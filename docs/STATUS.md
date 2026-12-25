@@ -29,12 +29,13 @@ Development paused mid-implementation on **`room-service/`** (the Core / Room gR
 | **Core / Room Service** (`room-service/`) | Servers, channels, profiles, roles, permissions | `Stub` | Pure gRPC server (`:50052`), minimal Prisma schema (`Server`, `Channel`), WIP `CreateServer` handler in `ServerController`, basic `core.proto` contract. | `dotenv`/`ConfigModule`; `ServerService` business logic; `CheckPermission` RPC; channel CRUD & `TEXT`/`VOICE` types; `Member`, `Role`, `Permission`, `Ban`, `UserProfile` schema; Prisma migrations; Gateway & Chat integration; broker events. |
 | **Chat Service** (`chat-service/`) | WebSocket messaging & Cassandra history | `In Progress` | NestJS Socket.IO gateway (`:3002`), `@socket.io/redis-adapter` horizontal pub/sub, Cassandra driver connection + auto-creation of keyspace & `messages`/`room_members` tables, `sanitize-html` XSS sanitization, cursor pagination (`pageState`), gRPC client to `AuthService`. | Working `AuthService.validate` call (casing bug); Socket.IO auth middleware (prevent async race); Room Service gRPC `CheckPermission` check; removing self-join `subscribeToRoom` bypass; broker listener for kicks/bans; time-bucketed Cassandra message partitions; tests. |
 | **Presence Service** | Real-time online/typing/voice status (Redis) | `Not Started` | None. | Full service implementation (WebSocket gateway, Redis presence store, TTL heartbeats, typing & voice occupancy events). |
-| **Voice Signaling Service** | WebRTC SDP/ICE signaling + permission checks | `Not Started` | None. | Full service implementation (WebSocket signaling, gRPC auth & Room `CheckPermission`, SFU control integration, broker kick/mute handler). |
-| **Media Server / SFU** | High-bandwidth audio stream forwarding | `Not Started` | None. | LiveKit (recommended) / Mediasoup / Pion deployment in Docker Compose & signaling integration. |
-| **Message Broker** | Async cross-service event bus | `Not Started` | None. | RabbitMQ or Kafka container in Docker Compose, shared event contracts, publisher/consumer wiring across services. |
-| **Web Client** (`djitsotsu-web/`) | React SPA client | `In Progress` | React 19 + Vite + Tailwind CSS v4 + Zustand + React Hook Form + Zod; full brutalist-styled Auth UI (`LoginForm`, `RegisterForm` + OTP step, `ForgotPasswordForm` + reset step, Google OAuth button); Axios client with 401 refresh interceptor. | Persistent session bootstrap (`/refresh` on mount) instead of full reload wiping state; Server/Channel sidebar UI; real-time Chat UI (Socket.IO); Presence indicators; Voice UI; clean API base URL; tests. |
-| **Contracts** (`contracts/`) | Shared `.proto` & generated TS types | `In Progress` | `proto/auth/auth.proto` and `proto/core/core.proto`; `ts-proto` generation script for `auth.proto`. | Tracked or CI-generated `auth.generated.ts`; `core.proto` codegen; `index.ts` barrel; UUID `string` IDs in `auth.proto`; snake_case field names in `core.proto`. |
-| **Infrastructure** (`docker/`) | Local DBs & services | `In Progress` | `docker-compose.yml` with PostgreSQL 16 (`:5543`), Redis (`:6390`), Cassandra 4.1 (`:9042`). | Multi-DB Postgres init script (`djitsotsu_auth`, `djitsotsu_core`); Cassandra password auth config; container network attachments; healthchecks; Message Broker; SFU; `.env.example` templates. |
+| **Voice Service** | Room gRPC permission checks, LiveKit token minting & webhooks | `Not Started` | None. | Full service implementation (gRPC auth & Room `CheckPermission`, LiveKit Server SDK token minting & webhooks, RabbitMQ kick/mute consumer; no custom SDP/ICE signaling). |
+| **Media Server / SFU (LiveKit)** | SFU audio forwarding + WebRTC signaling (locked in) | `Not Started` | None. | LiveKit container in `docker/docker-compose.yml` under `voice` / `full` profiles & Voice Service integration. |
+| **Message Broker (RabbitMQ)** | Async cross-service event bus (locked in) | `Not Started` | None. | RabbitMQ container in `docker/docker-compose.yml` (`infra` profile), shared event schemas in `contracts/events/`, publisher/consumer wiring. |
+| **Web Client** (`djitsotsu-web/`) | React SPA client | `In Progress` | React 19 + Vite + Tailwind CSS v4 + Zustand + React Hook Form + Zod; full brutalist-styled Auth UI (`LoginForm`, `RegisterForm` + OTP step, `ForgotPasswordForm` + reset step, Google OAuth button); Axios client with 401 refresh interceptor. | Persistent session bootstrap (`/refresh` on mount) instead of full reload wiping state; Server/Channel sidebar UI; real-time Chat UI (Socket.IO); Presence indicators; LiveKit Voice UI; clean API base URL; tests. |
+| **Contracts** (`contracts/`) | Single source of truth for `.proto` & RabbitMQ event schemas | `In Progress` | `proto/auth/auth.proto` and `proto/core/core.proto`; `ts-proto` generation script for `auth.proto`. | Tracked or CI-generated `auth.generated.ts`; `core.proto` codegen; `contracts/events/` RabbitMQ schemas; `index.ts` barrel; UUID `string` IDs in `auth.proto`; snake_case field names in `core.proto`. |
+| **Infrastructure** (`docker/`) | Profile-based local Docker Compose stack | `In Progress` | `docker-compose.yml` with PostgreSQL 16 (`:5543`), Redis (`:6390`), Cassandra 4.1 (`:9042`). | Compose profiles (`infra`, `auth`, `room`, `chat`, `voice`, `full`); multi-DB Postgres init script (`djitsotsu_auth`, `djitsotsu_core`); Cassandra password auth config; container network attachments; healthchecks; RabbitMQ; LiveKit; `.env.example` templates. |
+| **Workspace Rules & CI** (`.agents/`, `.github/`) | Permanent engineering rules, templates, CI | `Done` | Permanent workspace rules in `.agents/rules/engineering-standards.md` + `AGENTS.md`, `docs/ARCHITECTURE.md`, `docs/STATUS.md`, `CONTRIBUTING.md`, PR/Issue templates, `.gitignore`, and `.github/workflows/ci.yml`. | CI will turn green once Milestone 1 resolves pre-existing lint, type-check, and test failures. |
 | **Shared Core** (`core/`) | Shared lint/prettier/release tooling | `Stub` | `@djitsostu/prettier-config`, `.releaserc.json`, `tsconfig.base.json` (unused). | Fix `djitsostu` typo, connect services to shared tsconfig/prettier consistently, align `semantic-release` with monorepo structure. |
 
 ---
@@ -122,26 +123,26 @@ Results of read-only checks executed during the audit (without modifying busines
 - Implement `ServerService`, `ChannelService`, `RoleService`, `PermissionService`, and `CoreService.CheckPermission`.
 - Add Gateway REST modules (`ServersModule`, `ChannelsModule`, `UsersModule`) protected by a JWT Auth Guard calling `AuthService.validate`.
 
-### Milestone 3: Message Broker & Cross-Service Event Bus
-- Provision **RabbitMQ** (or Kafka) in `docker/docker-compose.yml`.
-- Define shared async event schemas in `contracts/events/`.
+### Milestone 3: RabbitMQ Event Bus & Docker Compose Profiles
+- Provision **RabbitMQ** in `docker/docker-compose.yml` and organize all Docker services under selective profiles (`infra`, `auth`, `room`, `chat`, `voice`, `full`).
+- Define shared async event schemas in `contracts/events/` (single source of truth).
 - Publish domain events from `room-service` (`member.banned`, `member.kicked`, `channel.deleted`, `role.updated`) and `auth` (`user.registered`).
 - Consume events in `chat-service` to force-disconnect banned/kicked sockets and drop deleted channels.
 
 ### Milestone 4: Chat Service Hardening & Web Chat UI
 - Switch `chat-service` access control to `CoreService.checkPermission` (gRPC) + Redis permission cache.
-- Update Cassandra `messages` schema with time-bucketed partition keys (`(channel_id, bucket)`).
-- Build core Discord-like UI in `djitsotsu-web`: Server rail, Channel list, real-time Message feed with infinite scroll pagination, and authenticated Socket.IO client.
+- Migrate Cassandra `messages` to the query-driven bucketed table `messages_by_channel` (`PRIMARY KEY ((channel_id, bucket_month), message_id) WITH CLUSTERING ORDER BY (message_id DESC)`) documented in `docs/ARCHITECTURE.md` (zero `ALLOW FILTERING`, zero unbounded partitions).
+- Build core Discord-like UI in `djitsotsu-web`: Server rail, Channel list, real-time Message feed with cross-bucket pagination, and authenticated Socket.IO client.
 
 ### Milestone 5: Presence Service
 - Create `presence-service/` (NestJS WebSocket + Redis).
 - Track online/idle/dnd/offline states via heartbeats, `"Typing..."` indicators, custom activity (`"Playing..."`), and voice channel participant lists.
 - Integrate presence indicators into `djitsotsu-web`.
 
-### Milestone 6: Voice Signaling Service & Media Server (SFU)
-- Deploy **LiveKit** SFU container in `docker/docker-compose.yml` (isolated high-CPU/bandwidth deployment profile for production).
-- Create `voice-signaling-service/` (WebSocket signaling + `AuthService.validate` + `CoreService.checkPermission` gRPC checks + LiveKit token/room control + Message Broker kick/mute consumer).
-- Add voice channel join/leave, mute/deafen, speaking indicators, and WebRTC audio controls in `djitsotsu-web`.
+### Milestone 6: Voice Service & LiveKit SFU
+- Deploy **LiveKit** container in `docker/docker-compose.yml` under `voice` / `full` profiles (handling both SFU media forwarding and WebRTC signaling).
+- Create `voice-service/` strictly scoped to `AuthService.validate` + `CoreService.checkPermission` gRPC checks, scoped LiveKit access token minting, LiveKit webhook/room event processing, and RabbitMQ kick/mute handling.
+- Add LiveKit client integration (`livekit-client`) in `djitsotsu-web` for voice channel join/leave, mute/deafen, and speaking indicators.
 
 ### Milestone 7: Production Hardening & Observability
 - Add Dockerfiles for all microservices + production Compose/Kubernetes manifests.

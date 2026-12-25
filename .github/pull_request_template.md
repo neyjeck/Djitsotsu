@@ -14,9 +14,9 @@
 - [ ] `room-service` (Core / Room Service)
 - [ ] `chat-service` (Chat Service)
 - [ ] `presence-service` (Presence Service)
-- [ ] `voice-signaling` (Voice Signaling Service)
-- [ ] `sfu` / Media Server
-- [ ] `broker` (Message Broker)
+- [ ] `voice-service` (Voice Service — LiveKit tokens & webhooks)
+- [ ] `livekit` / Media Server (SFU + WebRTC signaling)
+- [ ] `rabbitmq` (Message Broker)
 - [ ] `djitsotsu-web` (Web Frontend)
 - [ ] `contracts` (Protobuf / Shared Types)
 - [ ] `docker` / Infrastructure

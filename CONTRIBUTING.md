@@ -1,6 +1,6 @@
 # Contributing to Djitsotsu
 
-Thank you for contributing to **Djitsotsu**! To keep this long-term microservices codebase clean, reviewable, and releasable, all contributors follow the branching model, commit conventions, and Pull Request rules below.
+Thank you for contributing to **Djitsotsu**! To keep this long-term microservices codebase clean, reviewable, and releasable, all contributors (and AI coding agents) follow the mandatory standards defined in [.agents/rules/engineering-standards.md](.agents/rules/engineering-standards.md), [AGENTS.md](AGENTS.md), and below.
 
 ---
 
@@ -85,19 +85,32 @@ docs(status): mark C2 and C3 resolved in STATUS.md
 
 ---
 
-## 3. Pull Request Rules
+## 3. Mandatory Engineering & Architecture Rules
+
+All PRs must comply with our locked-in architecture and engineering standards:
+
+1. **Persistent Memory (`docs/STATUS.md`):** Read `docs/STATUS.md` and `docs/ARCHITECTURE.md` before starting any task, and update `docs/STATUS.md` in the same PR with completed work, resolved bugs, new tech debt, and the next milestone.
+2. **Strict Task Isolation:** Keep changes strictly scoped to the task on your branch. Do not refactor or modify unrelated services unless required by a shared contract update.
+3. **Single Source of Truth for Contracts (`contracts/`):** All `.proto` gRPC contracts and RabbitMQ event payload schemas live exclusively in `contracts/`. Never manually duplicate contract types in individual services. When changing any contract, regenerate types and update all affected producers and consumers in the **same PR**.
+4. **Locked-In Voice Architecture (LiveKit):** LiveKit handles **both SFU media forwarding and WebRTC signaling**. Do not introduce custom raw WebRTC SDP/ICE signaling servers or Mediasoup pipelines. Scope the Voice Service to Room Service gRPC permission verification, LiveKit access token generation, and LiveKit webhook/room event handling.
+5. **Cassandra Data Modeling:** Model tables strictly around read query patterns. Never use `ALLOW FILTERING`, secondary indexes for high-cardinality queries, or unbounded partitions. Bucket chat/time-series partitions explicitly (e.g., `PRIMARY KEY ((channel_id, bucket_month), message_id) WITH CLUSTERING ORDER BY (message_id DESC)`) and document every table and query pattern in `docs/ARCHITECTURE.md` before implementing repositories.
+6. **Message Broker & Lightweight Docker Setup:** Use **RabbitMQ** for async cross-service events and **gRPC** strictly for fast synchronous request/response calls. Organize `docker/docker-compose.yml` using selective Compose **profiles** (`infra`, `auth`, `room`, `chat`, `voice`, `full`) and keep the repository root clean (put Dockerfiles, scripts, and `.env.example` templates in their dedicated directories).
+
+---
+
+## 4. Pull Request Rules
 
 1. **Target `dev`** for all task branches. Only release PRs target `main` (from `dev`).
 2. **Keep PRs focused:** One task/issue per branch. Do not mix unrelated refactors or multiple features in a single PR.
 3. **Fill out the PR template** completely, including linked issues and how you tested the change.
-4. **Pass all CI checks:** Type-check, build, lint, and tests must succeed before merging.
-5. **Update living docs:** When adding services, endpoints, schemas, or resolving tracked issues, update `docs/STATUS.md` (and `docs/ARCHITECTURE.md` if architecture changes) in the same PR.
+4. **Pass all CI & local checks:** Type-check, read-only lint, build, and tests must succeed for every modified service and shared package before merging. Never mark a task complete if builds fail, types break, or CI checks would fail.
+5. **Update living docs:** When adding services, endpoints, schemas, or resolving tracked issues, update `docs/STATUS.md` (and `docs/ARCHITECTURE.md` if architecture or Cassandra schemas change) in the same PR.
 6. **Zero leaked secrets:** Never commit `.env` files, API keys, passwords, or private keys. Always update `.env.example` when adding new environment variables.
 7. **Merge strategy:** Use **Squash and merge** for task branches into `dev` to keep `dev` history clean, and **Merge commit** (no squash) from `dev` into `main` to preserve release history.
 
 ---
 
-## 4. Local Verification Before Opening a PR
+## 5. Local Verification Before Opening a PR
 
 Run checks in every package you touched:
 
@@ -119,7 +132,7 @@ yarn build
 
 ---
 
-## 5. Recommended GitHub Branch Protection Rules
+## 6. Recommended GitHub Branch Protection Rules
 
 Repository maintainers should configure branch protection on GitHub for `main` and `dev`:
 

@@ -13,9 +13,9 @@ body:
         - room-service (Core / Room Service)
         - chat-service (Chat Service)
         - presence-service
-        - voice-signaling-service
-        - media-server / SFU
-        - message-broker
+        - voice-service (LiveKit tokens & webhooks)
+        - livekit (Media Server / SFU)
+        - rabbitmq (Message Broker)
         - djitsotsu-web (Frontend)
         - contracts (Protobuf)
         - docker / Infrastructure

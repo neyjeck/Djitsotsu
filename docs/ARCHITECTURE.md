@@ -22,11 +22,11 @@ flowchart TB
         Room["3. Core / Room Service\n(NestJS gRPC)"]
         Chat["4. Chat Service\n(NestJS WebSocket/Socket.IO)"]
         Presence["5. Presence Service\n(WebSocket + Heartbeat)"]
-        VoiceSig["6. Voice Signaling Service\n(WebSocket WebRTC SDP/ICE)"]
+        Voice["6. Voice Service\n(LiveKit Tokens & Webhooks)"]
     end
 
-    subgraph Media["Media Plane"]
-        SFU["7. Media Server / SFU\n(LiveKit recommended / Mediasoup / Pion)"]
+    subgraph Media["Media & Signaling Plane"]
+        SFU["7. LiveKit Server\n(SFU Media + WebRTC Signaling)"]
     end
 
     subgraph Infra["Data & Messaging Infrastructure"]
@@ -34,24 +34,24 @@ flowchart TB
         PG_Core[("PostgreSQL\nCore / Room DB")]
         Cass[("Apache Cassandra\nMessage History")]
         Redis[("Redis\nPub/Sub, Presence, OTP")]
-        Broker[["8. Message Broker\n(RabbitMQ / Kafka)"]]
+        Broker[["8. Message Broker\n(RabbitMQ)"]]
     end
 
     Web -->|HTTPS REST| GW
     Mobile -->|HTTPS REST| GW
     Web -->|WebSocket| Chat
     Web -->|WebSocket| Presence
-    Web -->|WebSocket SDP/ICE| VoiceSig
-    Web <-->|WebRTC Audio/RTP| SFU
+    Web <-->|WebRTC Signaling + Audio/RTP| SFU
 
     GW -->|gRPC :50051| Auth
     GW -->|gRPC :50052| Room
+    GW -->|gRPC / HTTP| Voice
 
     Chat -->|gRPC Verify JWT| Auth
     Chat -->|gRPC CheckPermission| Room
-    VoiceSig -->|gRPC Verify JWT| Auth
-    VoiceSig -->|gRPC CheckPermission| Room
-    VoiceSig -->|Control API / Token| SFU
+    Voice -->|gRPC Verify JWT| Auth
+    Voice -->|gRPC CheckPermission| Room
+    Voice <-->|Access Tokens & Webhooks| SFU
 
     Auth --> PG_Auth
     Auth --> Redis
@@ -62,8 +62,9 @@ flowchart TB
 
     Room -->|Domain Events| Broker
     Auth -->|User Events| Broker
+    Voice -->|Voice Events| Broker
     Broker -->|Kick / Ban / Sync| Chat
-    Broker -->|Voice Kick / Mute| VoiceSig
+    Broker -->|Voice Kick / Mute| Voice
     Broker -->|Status Cleanup| Presence
 ```
 
@@ -78,12 +79,12 @@ flowchart TB
 | 3 | **Core / Room Service** | Servers (guilds), text/voice channels, user profiles, roles, permissions, bans | NestJS gRPC (`:50052`), PostgreSQL | `room-service/` | `Stub` | Only `Server` & `Channel` tables and WIP `CreateServer` RPC; missing `CheckPermission`, channel types, members, roles, permissions, profiles, and Gateway integration |
 | 4 | **Chat Service** | WebSocket messaging, history storage & pagination, horizontal scaling | NestJS Socket.IO (`:3002`), Cassandra, Redis Pub/Sub | `chat-service/` | `In Progress` | Runtime gRPC casing bug (`Validate` vs `validate`); unauthenticated/unauthorized `subscribeToRoom`; local Cassandra ACL instead of Room Service gRPC + broker events |
 | 5 | **Presence Service** | Real-time online/offline/"Playing..."/"Typing..." status & voice channel occupancy | Redis | — | `Not Started` | Service does not exist yet |
-| 6 | **Voice Signaling Service** | Lightweight WebSocket WebRTC signaling (SDP/ICE) + permission check via Room Service gRPC | WebSocket + gRPC | — | `Not Started` | Service does not exist yet |
-| 7 | **Media Server / SFU** | Isolated high-CPU/bandwidth audio stream routing | LiveKit (recommended) / Mediasoup / Pion | — | `Not Started` | Not provisioned in Docker or infrastructure |
-| 8 | **Message Broker** | Async cross-service domain events (bans, kicks, deletions, role updates) | RabbitMQ or Apache Kafka | — | `Not Started` | Not provisioned in `docker/docker-compose.yml` or any service |
-| — | **Web Frontend** | Client SPA for auth, servers, text chat, presence, and voice | React 19, Vite, Tailwind CSS, Zustand | `djitsotsu-web/` | `In Progress` | Auth views (login/register/OTP/forgot-password) exist; main app route is a WIP placeholder; no chat, room, or voice UI |
-| — | **gRPC Contracts** | Shared `.proto` definitions & generated TypeScript types | Protobuf + `ts-proto` | `contracts/` | `In Progress` | `auth.proto` and `core.proto` exist; generated TS file is gitignored; `core.proto` is excluded from codegen script |
-| — | **Local Infrastructure** | Docker Compose stack for local databases & messaging | Docker Compose | `docker/` | `In Progress` | Runs Postgres 16, Redis, Cassandra 4.1; missing multi-DB init script, Cassandra auth config, network attachment, Message Broker, and SFU |
+| 6 | **Voice Service** | Room permission check via gRPC, scoped LiveKit access token minting, LiveKit webhook/room event processing | NestJS + LiveKit Server SDK + gRPC | — | `Not Started` | Service does not exist yet (custom raw WebRTC SDP/ICE signaling is explicitly excluded) |
+| 7 | **Media Server / SFU (LiveKit)** | Isolated high-CPU/bandwidth SFU handling **both** WebRTC signaling and audio media forwarding | **LiveKit** (locked in) | — | `Not Started` | Not provisioned in Docker or infrastructure |
+| 8 | **Message Broker (RabbitMQ)** | Async cross-service domain events (bans, kicks, deletions, role updates, notifications) | **RabbitMQ** (locked in) | — | `Not Started` | Not provisioned in `docker/docker-compose.yml` or any service |
+| — | **Web Frontend** | Client SPA for auth, servers, text chat, presence, and LiveKit voice | React 19, Vite, Tailwind CSS, Zustand | `djitsotsu-web/` | `In Progress` | Auth views (login/register/OTP/forgot-password) exist; main app route is a WIP placeholder; no chat, room, or voice UI |
+| — | **Shared Contracts** | Single source of truth for `.proto` gRPC contracts & RabbitMQ event schemas | Protobuf + `ts-proto` + TS event schemas | `contracts/` | `In Progress` | `auth.proto` and `core.proto` exist; generated TS file is gitignored; `core.proto` is excluded from codegen script; `contracts/events/` not yet added |
+| — | **Local Infrastructure** | Lightweight selective Docker Compose stack using profiles (`infra`, `auth`, `room`, `chat`, `voice`, `full`) | Docker Compose (with profiles) | `docker/` | `In Progress` | Runs Postgres 16, Redis, Cassandra 4.1; missing profiles, multi-DB init script, Cassandra auth config, network attachment, RabbitMQ, and LiveKit |
 
 ---
 
@@ -125,22 +126,26 @@ flowchart TB
 - **Role:** Lightweight real-time WebSocket service tracking ephemeral user state (`online`, `idle`, `dnd`, `offline`, custom activity `"Playing..."`, `"Typing..."` indicators) and active voice channel participant lists.
 - **Storage:** Redis hashes/sets with TTL heartbeats + Redis Pub/Sub for broadcasting presence diffs to shared servers/friends.
 
-### 3.6 Voice Signaling Service *(Planned)*
-- **Role:** Lightweight WebSocket service managing WebRTC signaling (SDP offer/answer and ICE candidate exchange, or LiveKit access token minting + room coordination).
-- **Authorization:** Validates JWT via `AuthService` (gRPC) and verifies voice channel join/speak permissions via `CoreService.CheckPermission` (gRPC).
-- **Moderation:** Subscribes to Message Broker events (`member.banned`, `member.kicked`, `voice.muted`) to force-disconnect or mute users on the Media Server.
+### 3.6 Voice Service *(Planned — Locked to LiveKit)*
+- **Role:** Thin authorization and lifecycle control service bridging Djitsotsu permissions with LiveKit. **We do NOT build custom raw WebRTC SDP/ICE signaling servers or Mediasoup pipelines** — LiveKit handles both WebRTC signaling and media forwarding natively.
+- **Strict Scope:**
+  1. Verify caller JWT via `AuthService.validate` (gRPC) and voice channel permissions (`JOIN`, `SPEAK`, `MUTE_MEMBERS`) via `CoreService.CheckPermission` (gRPC with `room-service`).
+  2. Mint short-lived, scoped **LiveKit access tokens** with exact room and track publish/subscribe grants.
+  3. Receive and verify **LiveKit webhooks** (`participant_joined`, `participant_left`, `room_finished`) and emit voice occupancy events to RabbitMQ / Presence Service.
+  4. Consume RabbitMQ moderation events (`room.member.banned`, `room.member.kicked`, `room.voice.muted`) and invoke the LiveKit Server SDK (`RoomServiceClient`) to disconnect or mute participants immediately.
 
-### 3.7 Media Server / SFU *(Planned)*
-- **Role:** Isolated, compute- and bandwidth-dedicated Selective Forwarding Unit (SFU) receiving and forwarding RTP audio streams.
-- **Recommendation:** **LiveKit** (built on Pion WebRTC, native Redis clustering, server SDK for Node.js/NestJS, built-in ICE/TURN support, clean token-based room authorization). Alternatives: Mediasoup or custom Pion server.
+### 3.7 Media Server / SFU — LiveKit *(Planned — Locked In)*
+- **Role:** Isolated, compute- and bandwidth-dedicated **LiveKit** node handling **both WebRTC signaling (SDP/ICE/TURN) and Selective Forwarding Unit (SFU) audio stream routing**.
+- **Scaling:** Native Redis-backed clustering for horizontal SFU node scaling and built-in LiveKit client SDK support for React (`livekit-client` / `@livekit/components-react`).
 
-### 3.8 Message Broker *(Planned)*
-- **Role:** Asynchronous event bus decoupling state mutations from real-time side effects.
-- **Technology:** RabbitMQ (lower operational overhead, routing exchanges, dead-letter queues — recommended for initial rollout) or Apache Kafka (high-throughput event log).
+### 3.8 Message Broker — RabbitMQ *(Planned — Locked In)*
+- **Role:** Locked-in asynchronous event bus decoupling state mutations from real-time side effects, while **gRPC** remains strictly for fast synchronous request/response calls (token verification, permission checks, Gateway RPCs).
+- **Contract Ownership:** All RabbitMQ exchange names, routing keys, and event payload schemas live exclusively in `contracts/events/` (single source of truth; zero manual type duplication).
 - **Key Cross-Service Event Flows:**
-  - `room.member.banned` -> `Chat Service` disconnects user & revokes room subscriptions; `Voice Signaling` kicks user from SFU; `Presence` removes user from server roster.
-  - `room.channel.deleted` -> `Chat Service` closes channel room & schedules history cleanup; `Voice Signaling` closes SFU room.
+  - `room.member.banned` -> `Chat Service` disconnects user & revokes room subscriptions; `Voice Service` kicks user via LiveKit Server SDK; `Presence` removes user from server roster.
+  - `room.channel.deleted` -> `Chat Service` closes channel room & schedules cleanup; `Voice Service` deletes LiveKit room.
   - `auth.user.registered` -> `Room Service` creates default user profile record.
+  - `voice.participant.changed` -> `Presence Service` updates live voice channel occupancy in Redis.
 
 ---
 
@@ -151,15 +156,16 @@ flowchart TB
 | Web / Mobile Client | API Gateway | HTTPS REST (`/api/v1/*`) | Auth, servers, channels, profiles, roles | Partial (Auth only) |
 | Web / Mobile Client | Chat Service | WebSocket (Socket.IO) | Send/receive messages, load history | Implemented (needs fixes) |
 | Web / Mobile Client | Presence Service | WebSocket | Online status, typing, voice roster | Planned |
-| Web / Mobile Client | Voice Signaling | WebSocket | WebRTC SDP/ICE signaling | Planned |
-| Web / Mobile Client | Media Server (SFU) | WebRTC (UDP/DTLS/SRTP) | Low-latency audio streams | Planned |
+| Web / Mobile Client | Voice Service (via Gateway) | HTTPS REST | Request scoped LiveKit room access token | Planned |
+| Web / Mobile Client | LiveKit Server (SFU) | WebSocket (LiveKit Signaling) + WebRTC (UDP/DTLS/SRTP) | WebRTC SDP/ICE signaling and low-latency audio streams | Planned |
 | API Gateway | Auth Service | gRPC (`:50051`) | Register, login, OTP, refresh, logout, OAuth | Implemented |
 | API Gateway | Core / Room Service | gRPC (`:50052`) | Server/channel/role/profile CRUD | Planned |
 | Chat Service | Auth Service | gRPC (`:50051`) | JWT token validation on WS connect | Implemented (bugged) |
 | Chat Service | Core / Room Service | gRPC (`:50052`) | Channel access & permission checks | Planned |
-| Voice Signaling | Auth / Room Service | gRPC (`:50051`, `:50052`) | Token & voice channel permission checks | Planned |
+| Voice Service | Auth / Room Service | gRPC (`:50051`, `:50052`) | Token & voice channel permission checks | Planned |
+| Voice Service | LiveKit Server | HTTPS Control API & Webhooks | Mint access tokens, kick/mute participants, receive room webhooks | Planned |
 | Chat Service Nodes | Chat Service Nodes | Redis Pub/Sub (`:6390`) | Socket.IO cross-instance fan-out | Implemented |
-| Room / Auth Service | Chat / Voice / Presence | Message Broker (AMQP/Kafka) | Async ban, kick, deletion, profile sync | Planned |
+| Room / Auth / Voice | Chat / Voice / Presence | RabbitMQ (AMQP) | Async ban, kick, deletion, profile & voice sync | Planned |
 
 ---
 
@@ -169,7 +175,44 @@ flowchart TB
 |---|---|---|---|---|
 | **PostgreSQL 16** | `djitsotsu_postgres` (`:5543 -> 5432`) | `auth` (`djitsotsu_auth`), `room-service` (`djitsotsu_core`) | Auth: `User`, `Session`. Room: `Server`, `Channel` | Docker currently creates only `djitsotsu_db`; needs init script for separate service DBs |
 | **Redis** | `djitsotsu_redis` (`:6390 -> 6379`) | `auth` (DB 0), `chat-service` (DB 1), future `presence` (DB 2) | `reg:<email>`, `otp:<identifier>`, Socket.IO adapter channels | Protected with `--requirepass` |
-| **Cassandra 4.1** | `global_cassandra` (`:9042 -> 9042`) | `chat-service` | `messages`, `room_members` | Needs proper password authenticator config in Docker & bucketed partition keys |
+| **Cassandra 4.1** | `global_cassandra` (`:9042 -> 9042`) | `chat-service` | Current: `messages`, `room_members`. Target: bucketed `messages_by_channel` | Must migrate to query-driven bucketed partitions (see Section 5.1) |
+
+### 5.1 Mandatory Cassandra Data Modeling Standard
+
+All Cassandra tables in Djitsotsu **must** be designed strictly around read query patterns — never modeled like a relational database:
+
+- **Forbidden:** `ALLOW FILTERING`, secondary indexes for high-cardinality queries, and unbounded partitions (e.g., `PRIMARY KEY ((room_id), ...)` with no time bucket).
+- **Design-First Requirement:** Every Cassandra table schema and its exact read/write query patterns must be documented in this section **before** implementing repository code.
+
+#### Target Table: `messages_by_channel` (replaces unbounded `messages`)
+
+- **Query Pattern 1 (Primary):** Fetch the latest `N` messages in a channel with cursor pagination (`pageState`), walking backwards across monthly buckets (`YYYY-MM`) when a bucket is exhausted.
+- **Query Pattern 2:** Insert, edit, or soft-delete a message by `(channel_id, bucket_month, message_id)`.
+
+```sql
+CREATE TABLE IF NOT EXISTS messages_by_channel (
+  channel_id   uuid,
+  bucket_month text,        -- Format: 'YYYY-MM' (bounds partition size per channel/month)
+  message_id   timeuuid,    -- Time-ordered unique ID (encodes creation timestamp)
+  sender_id    uuid,
+  content      text,
+  edited_at    timestamp,
+  deleted      boolean,
+  PRIMARY KEY ((channel_id, bucket_month), message_id)
+) WITH CLUSTERING ORDER BY (message_id DESC);
+```
+
+### 5.2 Shared Contracts & Lightweight Local Docker Setup
+
+- **Single Source of Truth (`contracts/`):** All `.proto` gRPC definitions (`contracts/proto/`) and RabbitMQ asynchronous event schemas (`contracts/events/`) live exclusively in `contracts/`. Services must import generated/shared types from `contracts/` and never duplicate contract interfaces manually. Any contract edit must regenerate types and update all affected producers and consumers in the same branch.
+- **Docker Compose Profiles (`docker/docker-compose.yml`):** Local Compose services must be organized under selective profiles so developers only boot what they need without exhausting local CPU/RAM:
+  - `infra` — Core backing stores (PostgreSQL, Redis, RabbitMQ, Cassandra).
+  - `auth` — Auth Service dependencies / container.
+  - `room` — Room Service dependencies / container.
+  - `chat` — Chat Service + Cassandra / Redis.
+  - `voice` — Voice Service + LiveKit server.
+  - `full` — Full local stack.
+- **Clean Repository Root:** Keep Dockerfiles, Compose files, scripts, and per-service `.env.example` templates inside `docker/`, `scripts/`, or their respective service directories — never in the repository root.
 
 ---
 
@@ -177,13 +220,15 @@ flowchart TB
 
 ```text
 Djitsotsu/
+├── .agents/rules/          # Permanent workspace agent engineering standards
 ├── .github/                # CI workflows, PR template, issue templates
+├── AGENTS.md               # Root agent guidelines mirror & index
 ├── auth/                   # Auth gRPC microservice (NestJS + Prisma + Redis)
 ├── chat-service/           # Text chat WebSocket microservice (NestJS + Socket.IO + Cassandra + Redis)
-├── contracts/              # Shared Protobuf (.proto) contracts & ts-proto codegen
+├── contracts/              # Single source of truth: Protobuf (.proto) & RabbitMQ event schemas
 ├── core/                   # Shared tooling (Prettier config, semantic-release config)
 ├── djitsotsu-web/          # React 19 + Vite + Tailwind CSS web client
-├── docker/                 # Local Docker Compose infrastructure stack
+├── docker/                 # Local Docker Compose infrastructure stack (profile-based)
 ├── docs/                   # Architecture & living project status documentation
 ├── gateway/                # API Gateway / BFF (NestJS HTTP + gRPC clients + Swagger)
 └── room-service/           # Core / Room gRPC microservice (NestJS + Prisma) [WIP]

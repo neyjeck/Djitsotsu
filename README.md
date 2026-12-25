@@ -9,6 +9,7 @@ A Discord-inspired real-time text and voice communication platform built on a mo
 - **[System Architecture](docs/ARCHITECTURE.md)** — Target 8-service architecture, current implementation comparison, protocols, and database ownership.
 - **[Project Status & Audit Tracker](docs/STATUS.md)** — Service-by-service progress, prioritized bugs/technical debt, and roadmap milestones.
 - **[Contributing Guide](CONTRIBUTING.md)** — Git branching model (`main` / `dev` / feature branches), Conventional Commits, and Pull Request workflow.
+- **[Engineering & Agent Standards](.agents/rules/engineering-standards.md)** (mirrored in **[AGENTS.md](AGENTS.md)**) — Mandatory project rules enforced across every session.
 
 ---
 
@@ -20,7 +21,7 @@ A Discord-inspired real-time text and voice communication platform built on a mo
 | **API Gateway / BFF** | NestJS 11, Express, Swagger (OpenAPI), Helmet, Terminus, Throttler |
 | **Microservices** | NestJS 11, gRPC (`@grpc/grpc-js`, `ts-proto`), Socket.IO + `@socket.io/redis-adapter` |
 | **Databases** | PostgreSQL 16 (Prisma 7 + `@prisma/adapter-pg`), Apache Cassandra 4.1, Redis |
-| **Planned Services** | Presence Service (Redis), Voice Signaling (WebRTC), Media Server / SFU (LiveKit), Message Broker (RabbitMQ / Kafka) |
+| **Planned Services** | Presence Service (Redis), Voice Service (LiveKit tokens & webhooks), Media Server / SFU (LiveKit), Message Broker (RabbitMQ) |
 
 ---
 
