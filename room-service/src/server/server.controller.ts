@@ -1,19 +1,14 @@
-import { Controller } from '@nestjs/common';
-import { GrpcMethod } from '@nestjs/microservices';
-import { PrismaService } from '../database/prisma.service';
+import { Controller } from '@nestjs/common'
+import { GrpcMethod } from '@nestjs/microservices'
+import { ServerService } from './server.service'
+import type { CreateServerInput, CreateServerResult } from './server.service'
 
 @Controller()
 export class ServerController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly serverService: ServerService) {}
 
   @GrpcMethod('CoreService', 'CreateServer')
-  async createServer(data: { name: string; ownerId: string }) {
-    const server = await this.prisma.server.create({
-      data: {
-        name: data.name,
-        ownerId: data.ownerId,
-      },
-    });
-    return { id: server.id, name: server.name };
+  createServer(data: CreateServerInput): Promise<CreateServerResult> {
+    return this.serverService.createServer(data)
   }
 }
