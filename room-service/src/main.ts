@@ -4,6 +4,7 @@ import { ConfigService } from '@nestjs/config'
 import { NestFactory } from '@nestjs/core'
 import { MicroserviceOptions, Transport } from '@nestjs/microservices'
 import { join } from 'path'
+import { CORE_PACKAGE_NAME } from '@contracts/core/core.generated'
 import { AppModule } from './app.module'
 
 const DEFAULT_ROOM_GRPC_URL = '0.0.0.0:50052'
@@ -19,7 +20,7 @@ async function bootstrap() {
     {
       transport: Transport.GRPC,
       options: {
-        package: 'core',
+        package: CORE_PACKAGE_NAME,
         protoPath: join(process.cwd(), '../contracts/proto/core/core.proto'),
         url: grpcUrl,
       },

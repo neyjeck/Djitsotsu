@@ -1,19 +1,13 @@
 import { status } from '@grpc/grpc-js'
 import { Injectable, Logger } from '@nestjs/common'
 import { RpcException } from '@nestjs/microservices'
+import type {
+  CreateServerRequest,
+  ServerResponse,
+} from '@contracts/core/core.generated'
 import { PrismaService } from '../database/prisma.service'
 
 const MAX_SERVER_NAME_LENGTH = 100
-
-export interface CreateServerInput {
-  name: string
-  ownerId: string
-}
-
-export interface CreateServerResult {
-  id: string
-  name: string
-}
 
 @Injectable()
 export class ServerService {
@@ -21,7 +15,7 @@ export class ServerService {
 
   constructor(private readonly prisma: PrismaService) {}
 
-  async createServer(data: CreateServerInput): Promise<CreateServerResult> {
+  async createServer(data: CreateServerRequest): Promise<ServerResponse> {
     const name = typeof data?.name === 'string' ? data.name.trim() : ''
     const ownerId = typeof data?.ownerId === 'string' ? data.ownerId.trim() : ''
 

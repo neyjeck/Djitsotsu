@@ -73,6 +73,13 @@
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },
+    "moduleDirectories": [
+      "<rootDir>/../node_modules",
+      "node_modules"
+    ],
+    "moduleNameMapper": {
+      "^@contracts/(.*)$": "<rootDir>/../../contracts/$1"
+    },
     "collectCoverageFrom": [
       "**/*.(t|j)s"
     ],

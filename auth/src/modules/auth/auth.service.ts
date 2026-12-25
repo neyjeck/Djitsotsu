@@ -61,7 +61,7 @@ export class AuthService {
 
     this.logger.debug(`Debug REGISTRATION OTP for ${dto.email}: ${otp}`);
 
-    return { success: true, message: 'Verification code sent' };
+    return { success: true, message: 'Verification code sent', userId: '' }
   }
 
   async login(dto: LoginRequest) {
@@ -181,14 +181,14 @@ export class AuthService {
     return this.createSession(user.id, user.role, userAgent, ip);
   }
 
-  async validateToken(token: string) {
+  async validateToken(token: string): Promise<{ id: string }> {
     try {
-      const payload = await this.jwtService.verifyAsync(token, {
+      const payload = await this.jwtService.verifyAsync<{ sub: string }>(token, {
         secret: this.config.get('JWT_SECRET'),
-      });
-      return { id: payload.sub };
+      })
+      return { id: String(payload.sub) }
     } catch (e) {
-      throw new UnauthorizedException('Invalid token');
+      throw new UnauthorizedException('Invalid token')
     }
   }
 

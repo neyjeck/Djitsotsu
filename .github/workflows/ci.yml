@@ -43,12 +43,8 @@ jobs:
         working-directory: ./contracts
         run: yarn generate
 
-      - name: Upload generated contracts artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: generated-contracts
-          path: contracts/auth/auth.generated.ts
-          retention-days: 1
+      - name: Verify committed contracts are up to date
+        run: git diff -I '^//.*protoc' --exit-code contracts/auth/auth.generated.ts contracts/core/core.generated.ts
 
   backend:
     name: Backend (${{ matrix.service }})
@@ -69,12 +65,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-
-      - name: Download generated contracts
-        uses: actions/download-artifact@v4
-        with:
-          name: generated-contracts
-          path: contracts/auth
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
