@@ -8,7 +8,7 @@ async function bootstrap() {
     transport: Transport.GRPC,
     options: {
       package: 'core', 
-      protoPath: join(__dirname, '../contracts/proto/core/core.proto'),
+      protoPath: join(process.cwd(), '../contracts/proto/core/core.proto'),
       url: '0.0.0.0:50052',
     },
   });
