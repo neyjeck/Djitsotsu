@@ -10,13 +10,13 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Inject, OnModuleInit, UsePipes, ValidationPipe } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
-import { firstValueFrom, Observable } from 'rxjs';
-import { ChatService } from './chat.service';
-import { JoinRoomDto, SendMessageDto, GetMessagesDto } from './dto/chat.dto';
-
-interface AuthGrpcService {
-  Validate(data: { token: string }): Observable<{ status: number; error: string; userId: string | number }>;
-}
+import { firstValueFrom } from 'rxjs'
+import {
+  AUTH_SERVICE_NAME,
+  type AuthServiceClient,
+} from '@contracts/auth/auth.generated'
+import { ChatService } from './chat.service'
+import { JoinRoomDto, SendMessageDto, GetMessagesDto } from './dto/chat.dto'
 
 @WebSocketGateway({
   cors: {
@@ -25,9 +25,9 @@ interface AuthGrpcService {
 })
 export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit {
   @WebSocketServer()
-  server!: Server;
+  server!: Server
 
-  private authService!: AuthGrpcService;
+  private authService!: AuthServiceClient
 
   constructor(
     @Inject('AUTH_SERVICE') private client: ClientGrpc,
@@ -35,7 +35,8 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
   ) {}
 
   onModuleInit() {
-    this.authService = this.client.getService<AuthGrpcService>('AuthService');
+    this.authService =
+      this.client.getService<AuthServiceClient>(AUTH_SERVICE_NAME)
   }
 
   async handleConnection(client: Socket) {
@@ -47,15 +48,15 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect, On
         return client.disconnect();
       }
 
-      const cleanToken = token.replace('Bearer ', '').trim();
-      const response = await firstValueFrom(this.authService.Validate({ token: cleanToken }));
+      const cleanToken = token.replace('Bearer ', '').trim()
+      const response = await firstValueFrom(this.authService.validate({ token: cleanToken }))
 
       if (response.status !== 200) {
-        client.emit('error', { message: 'Invalid token' });
-        return client.disconnect();
+        client.emit('error', { message: 'Invalid token' })
+        return client.disconnect()
       }
 
-      client.data.userId = String(response.userId);
+      client.data.userId = response.userId
       console.log(`User connected: ${client.data.userId}`);
     } catch (error) {
       client.emit('error', { message: 'Auth service unavailable' });

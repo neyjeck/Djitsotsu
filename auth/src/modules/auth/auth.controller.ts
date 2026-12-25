@@ -20,14 +20,14 @@ export class AuthController {
   @GrpcMethod(AUTH_SERVICE_NAME, 'Register')
   async register(data: RegisterRequest): Promise<RegisterResponse> {
     try {
-      await this.authService.register(data);
+      const result = await this.authService.register(data)
       return {
         status: 201,
         error: '',
-        userId: 0
-      };
+        userId: result.userId,
+      }
     } catch (e) {
-      return { status: 400, error: (e as Error).message, userId: 0 };
+      return { status: 400, error: (e as Error).message, userId: '' }
     }
   }
 
@@ -81,13 +81,13 @@ export class AuthController {
 
   @GrpcMethod(AUTH_SERVICE_NAME, 'Validate')
   async validate(data: ValidateRequest): Promise<ValidateResponse> {
-    this.logger.log(`gRPC received data for verification: ${JSON.stringify(data)}`);
+    this.logger.log(`gRPC received data for verification: ${JSON.stringify(data)}`)
     try {
-      const result = await this.authService.validateToken(data.token);
-      return { status: 200, error: '', userId: typeof result.id === 'string' ? parseInt(result.id) : result.id };
+      const result = await this.authService.validateToken(data.token)
+      return { status: 200, error: '', userId: result.id }
     } catch (e) {
-      this.logger.error(`Error validating token in auth-service: ${(e as Error).message}`);
-      return { status: 401, error: 'Invalid token', userId: 0 };
+      this.logger.error(`Error validating token in auth-service: ${(e as Error).message}`)
+      return { status: 401, error: 'Invalid token', userId: '' }
     }
   }
 

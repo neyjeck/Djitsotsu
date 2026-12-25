@@ -52,18 +52,27 @@ Djitsotsu/
 
 ### 1. Start Infrastructure Services
 
-Configure `docker/.env` (PostgreSQL, Redis, and Cassandra credentials), then start the local stack:
+Copy the infrastructure environment template and customize local credentials as needed:
 
 ```bash
-cd docker
-docker compose up -d
+cp docker/.env.example docker/.env
 ```
 
-> **Note:** Until the multi-database Postgres init script is added (tracked in [docs/STATUS.md](docs/STATUS.md#high)), ensure both `djitsotsu_auth` and `djitsotsu_core` databases exist in the `djitsotsu_postgres` container:
-> ```bash
-> docker exec -it djitsotsu_postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE djitsotsu_auth;"
-> docker exec -it djitsotsu_postgres psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "CREATE DATABASE djitsotsu_core;"
-> ```
+`docker/docker-compose.yml` uses **Compose profiles** so you only boot the backing stores you need:
+
+```bash
+# Start all core backing stores (PostgreSQL, Redis, Cassandra)
+docker compose -f docker/docker-compose.yml --profile infra up -d
+
+# Or start only what your target service needs (saves local CPU/RAM):
+docker compose -f docker/docker-compose.yml --profile auth up -d   # PostgreSQL + Redis
+docker compose -f docker/docker-compose.yml --profile room up -d   # PostgreSQL only
+docker compose -f docker/docker-compose.yml --profile chat up -d   # Redis + Cassandra
+docker compose -f docker/docker-compose.yml --profile voice up -d  # Redis (LiveKit planned)
+docker compose -f docker/docker-compose.yml --profile full up -d   # Full stack
+```
+
+> **Note:** On a fresh PostgreSQL volume, `docker/postgres/init-databases.sql` automatically creates both `djitsotsu_auth` and `djitsotsu_core`. If you already have an older `postgres_data` volume created before this init script existed, recreate the volume (`docker compose -f docker/docker-compose.yml down -v`) or create the databases manually. Local `cassandra:4.1` runs with its default `AllowAllAuthenticator` (server-side auth disabled in local dev).
 
 ### 2. Generate Shared gRPC Contracts
 
@@ -77,13 +86,15 @@ yarn generate
 
 ### 3. Configure Environment Variables
 
-Ensure each service has a local `.env` file (never commit `.env` files):
+Copy each service's committed `.env.example` template into a local `.env` file and update placeholders as needed (never commit `.env` files):
 
-- `auth/.env` — `DATABASE_URL` (`djitsotsu_auth`), `REDIS_*`, `JWT_SECRET`, `JWT_EXPIRATION`, `MAIL_*`, `GOOGLE_*`
-- `gateway/.env` — `PORT=3000`, `NODE_ENV=development`, `THROTTLE_TTL=60000`, `THROTTLE_LIMIT=100`, `CORS_ORIGIN=http://localhost:5173`
-- `chat-service/.env` — `PORT=3002`, `CASSANDRA_*`, `REDIS_URL`
-- `room-service/.env` — `DATABASE_URL` (`djitsotsu_core`)
-- `djitsotsu-web/.env` — `VITE_API_URL`, `VITE_SOCKET_URL`, `VITE_GOOGLE_CLIENT_ID`
+```bash
+cp auth/.env.example auth/.env
+cp gateway/.env.example gateway/.env
+cp room-service/.env.example room-service/.env
+cp chat-service/.env.example chat-service/.env
+cp djitsotsu-web/.env.example djitsotsu-web/.env
+```
 
 ### 4. Push Prisma Schemas
 

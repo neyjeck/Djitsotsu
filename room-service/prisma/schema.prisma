@@ -1,7 +1,6 @@
 generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/prisma"
-  engineType = "library"
+  provider      = "prisma-client-js"
+  engineType    = "library"
   binaryTargets = ["native"]
 }
 
@@ -18,8 +17,9 @@ model Server {
 }
 
 model Channel {
-  id        String    @id @default(uuid())
+  id        String   @id @default(uuid())
   name      String
   serverId  String
-  server    Server    @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  server    Server   @relation(fields: [serverId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
 }

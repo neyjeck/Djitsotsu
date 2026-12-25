@@ -1,7 +1,13 @@
-import { Module } from '@nestjs/common';
-import { ServerModule } from './server/server.module';
+import { Module } from '@nestjs/common'
+import { ConfigModule } from '@nestjs/config'
+import { ServerModule } from './server/server.module'
 
 @Module({
-  imports: [ServerModule],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+    ServerModule,
+  ],
 })
 export class AppModule {}
