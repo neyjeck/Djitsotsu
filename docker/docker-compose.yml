@@ -1,39 +1,79 @@
-version: '3.8'
-
 services:
   postgres:
     image: postgres:16-alpine
     container_name: djitsotsu_postgres
-    restart: always
+    restart: unless-stopped
+    profiles:
+      - infra
+      - auth
+      - room
+      - full
     environment:
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
-      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-djitsotsu_db}
     ports:
       - "5543:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init-databases.sql:/docker-entrypoint-initdb.d/init-databases.sql:ro
+    networks:
+      - djitsotsu_net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   redis:
-    image: redis:alpine
+    image: redis:7-alpine
     container_name: djitsotsu_redis
-    restart: always
-    command: redis-server --requirepass ${REDIS_PASSWORD}
+    restart: unless-stopped
+    profiles:
+      - infra
+      - auth
+      - chat
+      - voice
+      - full
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in docker/.env}
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:?REDIS_PASSWORD must be set in docker/.env}"]
     ports:
       - "6390:6379"
     volumes:
       - redis_data:/data
+    networks:
+      - djitsotsu_net
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
 
   cassandra:
     image: cassandra:4.1
     container_name: global_cassandra
+    restart: unless-stopped
+    profiles:
+      - infra
+      - chat
+      - full
+    # Local dev uses Cassandra's default AllowAllAuthenticator (no server-side auth).
+    # Official cassandra:4.1 images ignore CASSANDRA_USER/CASSANDRA_PASSWORD env vars.
     ports:
-      - "${CASSANDRA_PORT}:9042"
-    environment:
-      - CASSANDRA_USER=${CASSANDRA_USER}
-      - CASSANDRA_PASSWORD=${CASSANDRA_PASSWORD}
+      - "${CASSANDRA_PORT:-9042}:9042"
     volumes:
       - global_cassandra_data:/var/lib/cassandra
+    networks:
+      - djitsotsu_net
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -e 'describe keyspaces' >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
 
 volumes:
   postgres_data:
@@ -41,5 +81,5 @@ volumes:
   global_cassandra_data:
 
 networks:
-  djitsostu_net:
+  djitsotsu_net:
     driver: bridge

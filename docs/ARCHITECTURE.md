@@ -84,7 +84,7 @@ flowchart TB
 | 8 | **Message Broker (RabbitMQ)** | Async cross-service domain events (bans, kicks, deletions, role updates, notifications) | **RabbitMQ** (locked in) | — | `Not Started` | Not provisioned in `docker/docker-compose.yml` or any service |
 | — | **Web Frontend** | Client SPA for auth, servers, text chat, presence, and LiveKit voice | React 19, Vite, Tailwind CSS, Zustand | `djitsotsu-web/` | `In Progress` | Auth views (login/register/OTP/forgot-password) exist; main app route is a WIP placeholder; no chat, room, or voice UI |
 | — | **Shared Contracts** | Single source of truth for `.proto` gRPC contracts & RabbitMQ event schemas | Protobuf + `ts-proto` + TS event schemas | `contracts/` | `In Progress` | `auth.proto` and `core.proto` exist; generated TS file is gitignored; `core.proto` is excluded from codegen script; `contracts/events/` not yet added |
-| — | **Local Infrastructure** | Lightweight selective Docker Compose stack using profiles (`infra`, `auth`, `room`, `chat`, `voice`, `full`) | Docker Compose (with profiles) | `docker/` | `In Progress` | Runs Postgres 16, Redis, Cassandra 4.1; missing profiles, multi-DB init script, Cassandra auth config, network attachment, RabbitMQ, and LiveKit |
+| — | **Local Infrastructure** | Lightweight selective Docker Compose stack using profiles (`infra`, `auth`, `room`, `chat`, `voice`, `full`) | Docker Compose (with profiles) | `docker/` | `In Progress` | Runs Postgres 16 (with multi-DB init script for `djitsotsu_auth` & `djitsotsu_core`), Redis 7, and Cassandra 4.1 under profiles (`infra`, `auth`, `room`, `chat`, `voice`, `full`) on `djitsotsu_net` with healthchecks; RabbitMQ and LiveKit planned in Milestones 3 & 6 |
 
 ---
 
@@ -173,9 +173,9 @@ flowchart TB
 
 | Store | Container / Host Port | Owner Service(s) | Current Schema / Keys | Notes |
 |---|---|---|---|---|
-| **PostgreSQL 16** | `djitsotsu_postgres` (`:5543 -> 5432`) | `auth` (`djitsotsu_auth`), `room-service` (`djitsotsu_core`) | Auth: `User`, `Session`. Room: `Server`, `Channel` | Docker currently creates only `djitsotsu_db`; needs init script for separate service DBs |
-| **Redis** | `djitsotsu_redis` (`:6390 -> 6379`) | `auth` (DB 0), `chat-service` (DB 1), future `presence` (DB 2) | `reg:<email>`, `otp:<identifier>`, Socket.IO adapter channels | Protected with `--requirepass` |
-| **Cassandra 4.1** | `global_cassandra` (`:9042 -> 9042`) | `chat-service` | Current: `messages`, `room_members`. Target: bucketed `messages_by_channel` | Must migrate to query-driven bucketed partitions (see Section 5.1) |
+| **PostgreSQL 16** | `djitsotsu_postgres` (`:5543 -> 5432`) | `auth` (`djitsotsu_auth`), `room-service` (`djitsotsu_core`) | Auth: `User`, `Session`. Room: `Server`, `Channel` | Bootstrapped via `docker/postgres/init-databases.sql` (creates `djitsotsu_auth` and `djitsotsu_core`); `pg_isready` healthcheck on `djitsotsu_net` |
+| **Redis** | `djitsotsu_redis` (`:6390 -> 6379`) | `auth` (DB 0), `chat-service` (DB 1), future `presence` (DB 2) | `reg:<email>`, `otp:<identifier>`, Socket.IO adapter channels | Protected with `--requirepass` + `redis-cli ping` healthcheck on `djitsotsu_net` |
+| **Cassandra 4.1** | `global_cassandra` (`:9042 -> 9042`) | `chat-service` | Current: `messages`, `room_members`. Target: bucketed `messages_by_channel` | Local dev runs default `AllowAllAuthenticator` (server-side auth disabled; official image ignores `CASSANDRA_USER`/`CASSANDRA_PASSWORD`, and `chat-service`'s `PlainTextAuthProvider` accepts placeholder credentials locally; enable `PasswordAuthenticator` for production). Must migrate to query-driven bucketed partitions (see Section 5.1) |
 
 ### 5.1 Mandatory Cassandra Data Modeling Standard
 
